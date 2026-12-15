@@ -211,35 +211,47 @@ fun ConsoleScreen(
             }
         }
 
-        if (status.usbCount > 0 || status.apkInstall.state != "idle") {
-            SectionCard {
-                val apk = status.apkInstall
-                val busy = apk.state == "downloading" || apk.state == "installing"
-                Text("手机端应用（USB 安装）", style = MaterialTheme.typography.titleMedium)
-                val subtitle = when (apk.state) {
-                    "downloading" -> "正在下载对应架构的 APK（${apk.progress}%）…"
-                    "installing" -> "正在通过 USB 安装，请在手机上确认安装提示…"
-                    "done" -> apk.message.ifEmpty { "手机端 APK 已安装" }
-                    "failed" -> "安装失败：${apk.message.ifEmpty { "请重试" }}"
-                    else -> "已检测到 USB 设备，可直接下载并安装 SideDroid 手机端 APK"
+        SectionCard {
+            val apk = status.apkInstall
+            val busy = apk.state == "downloading" || apk.state == "installing"
+            Text("手机端应用（USB 安装）", style = MaterialTheme.typography.titleMedium)
+            val subtitle = when (apk.state) {
+                "downloading" -> "正在下载对应架构的 APK（${apk.progress}%）…"
+                "installing" -> "正在通过 USB 安装，请在手机上确认安装提示…"
+                "done" -> apk.message.ifEmpty { "手机端 APK 已安装" }
+                "failed" -> "安装失败：${apk.message.ifEmpty { "请重试" }}"
+                else -> when {
+                    !status.reachable -> "服务未连接"
+                    !status.adbFound -> "未找到 adb，无法通过 USB 安装"
+                    status.usbUnauthorized -> "已检测到 USB 设备，请在手机上允许 USB 调试"
+                    status.usbCount > 0 -> "已检测到 ${status.usbCount} 台 USB 设备，可直接下载并安装 SideDroid 手机端 APK"
+                    else -> "未检测到已授权的 USB 设备，请用数据线连接手机并开启 USB 调试"
                 }
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (apk.state == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (apk.state == "downloading") {
-                    LinearProgressIndicator(progress = { apk.progress / 100f }, modifier = Modifier.fillMaxWidth())
-                } else if (apk.state == "installing") {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-                if (status.usbCount > 0) {
-                    FilledTonalButton(onClick = actions.onInstallPhoneApk, enabled = status.reachable && !busy) {
-                        Icon(SdIcons.Phone, null, Modifier.size(18.dp))
-                        Spacer(Modifier.size(8.dp))
-                        Text(if (apk.state == "failed") "重试安装手机端 APK" else "下载并安装手机端 APK")
-                    }
-                }
+            }
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (apk.state == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (apk.state == "downloading") {
+                LinearProgressIndicator(progress = { apk.progress / 100f }, modifier = Modifier.fillMaxWidth())
+            } else if (apk.state == "installing") {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            val buttonLabel = when (apk.state) {
+                "downloading" -> "正在下载（${apk.progress}%）…"
+                "installing" -> "正在安装…"
+                "failed" -> "重试安装手机端 APK"
+                "done" -> "重新安装手机端 APK"
+                else -> "下载并安装手机端 APK"
+            }
+            FilledTonalButton(
+                onClick = actions.onInstallPhoneApk,
+                enabled = status.reachable && status.usbCount > 0 && !busy,
+            ) {
+                Icon(SdIcons.Phone, null, Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(buttonLabel)
             }
         }
 
