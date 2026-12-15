@@ -138,9 +138,9 @@ private fun runConsole(args: Array<String>, instance: String?, single: SingleIns
         }
 
         fun act(block: () -> Unit) = scope.launch {
-            withContext(Dispatchers.IO) {
+            status = withContext(Dispatchers.IO) {
                 block()
-                status = client.status()
+                client.status()
             }
         }
 
@@ -163,6 +163,7 @@ private fun runConsole(args: Array<String>, instance: String?, single: SingleIns
                             onStartService = { act { client.startHost() } },
                             onInstallUpdate = { act { client.installUpdate() } },
                             onInstallPhoneApk = { act { client.installPhoneApk() } },
+                            onSetHostAutostart = { on -> act { client.setHostAutostart(on) } },
                             onSetConsoleAutostart = { on -> act { client.setConsoleAutostart(on) } },
                         ),
                         serviceStopped = serviceStopped,

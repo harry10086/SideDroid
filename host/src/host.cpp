@@ -1641,6 +1641,7 @@ std::string Host::statusJson() {
         }
     }
     o << "]"
+      << ",\"hostAutostart\":" << (hostStartsWithWindows() ? "true" : "false")
       << ",\"consoleAutostart\":" << (consoleStartsWithWindows() ? "true" : "false")
       << ",\"consoleAutostartAsked\":" << (settings.consoleAutostartAsked ? "true" : "false")
       << ",\"virtualDisplayInstalled\":" << (vddInstalled() ? "true" : "false")
@@ -1769,7 +1770,26 @@ void Host::disconnectPhone(const std::string& id) {
 }
 
 static constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+static constexpr wchar_t kHostRunValue[] = L"SideDroid";
 static constexpr wchar_t kConsoleRunValue[] = L"SideDroidConsole";
+
+bool Host::hostStartsWithWindows() {
+    return RegGetValueW(HKEY_CURRENT_USER, kRunKey, kHostRunValue, RRF_RT_REG_SZ, nullptr, nullptr, nullptr) == ERROR_SUCCESS ||
+           RegGetValueW(HKEY_LOCAL_MACHINE, kRunKey, kHostRunValue, RRF_RT_REG_SZ, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+}
+
+void Host::setHostStartsWithWindows(bool on) {
+    if (!on) {
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, kRunKey, kHostRunValue);
+        return;
+    }
+    wchar_t self[MAX_PATH];
+    GetModuleFileNameW(nullptr, self, MAX_PATH);
+    const std::wstring command = std::wstring(L"\"") + self + L"\"";
+    const LSTATUS r = RegSetKeyValueW(HKEY_CURRENT_USER, kRunKey, kHostRunValue, REG_SZ, command.c_str(),
+                                      static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
+    if (r != ERROR_SUCCESS) logf("cannot set the host to start with Windows: %ld", r);
+}
 
 bool Host::consoleStartsWithWindows() {
     return RegGetValueW(HKEY_CURRENT_USER, kRunKey, kConsoleRunValue, RRF_RT_REG_SZ, nullptr, nullptr, nullptr) == ERROR_SUCCESS;
@@ -1894,6 +1914,10 @@ std::string Host::handleCommand(const std::string& json) {
     }
     if (cmd == "set_gpu") {
         return std::string(R"({"ok":)") + (setVddGpu(jsonGetString(json, "gpu")) ? "true" : "false") + "}";
+    }
+    if (cmd == "host_autostart") {
+        setHostStartsWithWindows(jsonGetBool(json, "enabled", false));
+        return R"({"ok":true})";
     }
     if (cmd == "console_autostart") {
         setConsoleStartsWithWindows(jsonGetBool(json, "enabled", false));

@@ -8,7 +8,7 @@
 
 把 Android 手机或平板变成 Windows 的第二块屏幕。
 
-[下载](https://github.com/Ryorin1337/SideDroid/releases/latest) · [MIT 许可证](LICENSE)
+[下载](https://github.com/harry10086/SideDroid/releases/latest) · [MIT 许可证](LICENSE)
 
 <img src="docs/images/console.png" width="300" alt="SideDroid 控制台"> &nbsp; <img src="docs/images/console-dark.png" width="300" alt="SideDroid 控制台深色模式">
 
@@ -52,9 +52,9 @@
 - Android 8 或更高版本。Android 11 起有官方低延迟解码接口，更老的设备延迟可能更高
 
 **步骤：**
-1. 从 [Releases](https://github.com/Ryorin1337/SideDroid/releases/latest) 下载电脑端和手机端的安装包，见下表。
+1. 从 [Releases](https://github.com/harry10086/SideDroid/releases/latest) 下载电脑端和手机端的安装包，见下表。
 2. 在电脑上运行 MSI，打开控制台后点“安装驱动”，并确认 Windows 的提示。
-3. 在手机上安装 APK。
+3. 在电脑端给手机安装 APK,也可以直接在手机上下载安装。
 
 | 设备 | 文件 | 说明 |
 |---|---|---|
@@ -78,13 +78,18 @@ MSI 会安装系统服务 `SideDroidService`，它只负责在连接和断开时
 
 ## 当前状态
 
-这是早期版本（0.1.2）。主要在一台 NVIDIA 显卡的笔记本上开发和测试，AMD AMF 只在一位用户的 Radeon Vega 8 上跑通过。以下情况还没有充分验证：
+当前版本为 **0.1.3**，详细变更见 [更新日志](CHANGELOG.md)。
+
+- 已在 NVIDIA 独显笔记本、老旧 Intel 核显（无 DX12、无物理显示器主机）以及华为平板真机上验证过基本可用；AMD AMF 在 Radeon Vega 8 上跑通过。
+- 支持无物理显示器（无头主机）下使用副屏/镜像模式、6 位数字配对码、控制台 USB 一键下载并安装手机端 APK，以及 Windows 后台托盘与控制台窗口的独立开机自启动开关。
+
+以下情况仍未充分验证：
 
 - AMD 显卡上的丢包、限速和 H.264，以及其他型号的 AMD 显卡
 - 真实 Wi-Fi 环境下的长时间使用，以及多台设备共用 Wi-Fi
-- Android 8 到 10 的设备，以及平板真机
+- Android 8 到 10 的设备
 
-遇到问题欢迎提 [Issue](https://github.com/Ryorin1337/SideDroid/issues)，并附上 `%LOCALAPPDATA%\SideDroid\host.log` 和 `adb logcat -s SideDroid` 的输出。卡顿或反复降档的排查方法见 [延迟诊断](docs/troubleshooting.md)。
+遇到问题欢迎提 [Issue](https://github.com/harry10086/SideDroid/issues)，并附上 `%LOCALAPPDATA%\SideDroid\host.log` 和 `adb logcat -s SideDroid` 的输出。卡顿或反复降档的排查方法见 [延迟诊断](docs/troubleshooting.md)。
 
 **已知限制：**
 - 触控无法操作管理员权限的窗口和 UAC 界面。

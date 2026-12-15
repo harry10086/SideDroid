@@ -54,6 +54,7 @@ data class ConsoleActions(
     val onStartService: () -> Unit = {},
     val onInstallUpdate: () -> Unit = {},
     val onInstallPhoneApk: () -> Unit = {},
+    val onSetHostAutostart: (Boolean) -> Unit = {},
     val onSetConsoleAutostart: (Boolean) -> Unit = {},
     val onSetVddGpu: (String) -> Unit = {},
 )
@@ -281,9 +282,20 @@ fun ConsoleScreen(
         SectionCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
+                    Text("开机自动启动 SideDroid", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "在后台托盘运行，手机随时都能连接",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(status.hostAutostart, actions.onSetHostAutostart, enabled = status.reachable)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
                     Text("开机时打开控制台", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "手机随时都能连接，这项只决定是否打开这个窗口",
+                        "仅决定开机时是否自动弹出这个窗口",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

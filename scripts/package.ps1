@@ -5,7 +5,7 @@
 #   update.json                       goes in the repository once the release is public
 # Windows parts build here; the APKs build inside WSL, where the Android SDK lives.
 param(
-    [string]$Version = '0.1.2',
+    [string]$Version = '0.1.3',
     # What the update prompt says. Separate lines with `n.
     [string]$Notes = '',
     [string]$JavaHome = 'C:\Program Files\Microsoft\jdk-17.0.18.8-hotspot',

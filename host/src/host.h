@@ -145,6 +145,8 @@ private:
     // Puts the layout back and destroys the virtual displays: nothing is using them any more.
     void lastDisplayGone();
     void dropClaim(size_t index);
+    bool hostStartsWithWindows();
+    void setHostStartsWithWindows(bool on);
     bool consoleStartsWithWindows();
     void setConsoleStartsWithWindows(bool on);
     void setHostError(const std::string& error, bool onlyIfSame = false);

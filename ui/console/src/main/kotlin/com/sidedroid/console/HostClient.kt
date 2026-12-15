@@ -80,6 +80,7 @@ data class HostStatus(
     val vddGpu: String = "",
     val vddGpuEditable: Boolean = true,
     val encoders: List<EncoderOption> = emptyList(),
+    val hostAutostart: Boolean = false,
     val consoleAutostart: Boolean = false,
     // True unless the host says otherwise, so that nothing asks before the status is known.
     val consoleAutostartAsked: Boolean = true,
@@ -137,6 +138,7 @@ fun parseStatus(line: String): HostStatus {
         vddGpu = s("vddGpu"),
         vddGpuEditable = b("vddGpuEditable", true),
         encoders = o["encoders"]?.jsonArray?.map { EncoderOption(s("id", it.jsonObject), s("label", it.jsonObject)) } ?: emptyList(),
+        hostAutostart = b("hostAutostart"),
         consoleAutostart = b("consoleAutostart"),
         consoleAutostartAsked = b("consoleAutostartAsked", true),
         error = s("error"),
@@ -171,6 +173,7 @@ fun parseStatus(line: String): HostStatus {
  * what the user opens first.
  */
 class HostClient(private val pipePath: String = """\\.\pipe\SideDroidHost""", private val mayStartHost: Boolean = true) {
+    private val ioLock = Any()
     private var pipe: RandomAccessFile? = null
     private var launchAttemptedAt = 0L
     private var everReached = false
@@ -212,16 +215,27 @@ class HostClient(private val pipePath: String = """\\.\pipe\SideDroidHost""", pr
         }
     }
 
-    private fun exchange(request: String): String? {
+    private fun exchange(request: String): String? = synchronized(ioLock) {
         val p = connect() ?: return null
         return try {
             p.write((request + "\n").toByteArray(Charsets.UTF_8))
             val bytes = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(4096)
             while (true) {
-                val c = p.read()
-                if (c < 0) throw java.io.EOFException()
-                if (c == '\n'.code) break
-                bytes.write(c)
+                val n = p.read(buf)
+                if (n < 0) throw java.io.EOFException()
+                var nl = -1
+                for (i in 0 until n) {
+                    if (buf[i] == '\n'.code.toByte()) {
+                        nl = i
+                        break
+                    }
+                }
+                if (nl >= 0) {
+                    bytes.write(buf, 0, nl)
+                    break
+                }
+                bytes.write(buf, 0, n)
             }
             bytes.toString(Charsets.UTF_8)
         } catch (_: Exception) {
@@ -253,6 +267,10 @@ class HostClient(private val pipePath: String = """\\.\pipe\SideDroidHost""", pr
 
     fun setVddGpu(gpu: String) {
         exchange(buildJsonObject { put("cmd", "set_gpu"); put("gpu", gpu) }.toString())
+    }
+
+    fun setHostAutostart(enabled: Boolean) {
+        exchange(buildJsonObject { put("cmd", "host_autostart"); put("enabled", enabled) }.toString())
     }
 
     fun setConsoleAutostart(enabled: Boolean) {

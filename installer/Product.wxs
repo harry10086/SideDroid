@@ -38,16 +38,9 @@
       </Component>
     </StandardDirectory>
 
-    <!-- The tray host starts with Windows, so a phone can connect at any time. -->
-    <Component Id="AutoStart" Directory="INSTALLFOLDER" Guid="9C2F6A81-4B3D-47E2-A0D5-1E8C7B3F6D22">
-      <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="SideDroid"
-                     Type="string" Value="&quot;[INSTALLFOLDER]sidedroid-host.exe&quot;" KeyPath="yes" />
-    </Component>
-
     <Feature Id="Main" Title="SideDroid">
       <ComponentGroupRef Id="AppFiles" />
       <ComponentRef Id="StartMenuShortcut" />
-      <ComponentRef Id="AutoStart" />
       <ComponentRef Id="DisplayService" />
     </Feature>
 
@@ -75,11 +68,9 @@
                  Value="&quot;[System64Folder]taskkill.exe&quot; /F /IM SideDroid.exe" />
     <CustomAction Id="StopConsole" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
 
-    <!-- The console's own start with Windows is a choice the user made, stored for that user.
-         Only the one uninstalling can be reached from here. For anyone else it stays as an
-         entry pointing at nothing, which Windows ignores. -->
+    <!-- Clean up per-user Run entries on uninstall. -->
     <SetProperty Action="SetRemoveConsoleRun" Id="WixQuietExecCmdLine" Sequence="execute" Before="RemoveConsoleRun"
-                 Value="&quot;[System64Folder]reg.exe&quot; delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v SideDroidConsole /f"
+                 Value="&quot;[System64Folder]cmd.exe&quot; /c reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v SideDroidConsole /f &amp; reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v SideDroid /f"
                  Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
     <CustomAction Id="RemoveConsoleRun" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
 

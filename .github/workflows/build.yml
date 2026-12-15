@@ -147,10 +147,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          awk -v ver="$VER" '
+            $0 ~ "^## " ver "($| )" { found=1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > "$NOTES_FILE" || true
+          if [ ! -s "$NOTES_FILE" ]; then
+            echo "SideDroid $TAG release built by GitHub Actions." > "$NOTES_FILE"
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file "$NOTES_FILE"
             gh release upload "$TAG" release-files/* --clobber
           else
             gh release create "$TAG" release-files/* \
               --title "SideDroid $TAG" \
-              --notes "SideDroid $TAG release built by GitHub Actions."
+              --notes-file "$NOTES_FILE"
           fi
