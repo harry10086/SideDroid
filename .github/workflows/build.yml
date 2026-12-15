@@ -56,7 +56,7 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install Android SDK components
+      - name: Accept Android SDK licenses
         run: |
           SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
@@ -64,7 +64,8 @@ jobs:
           fi
           echo "Using sdkmanager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" --install "platforms;android-37" "ndk;27.2.12479018" "cmake;3.22.1"
+          # Best-effort preinstall; Gradle/AGP will also auto-download exact required packages.
+          "$SDKMANAGER" --install "ndk;27.2.12479018" "cmake;3.22.1" || true
 
       - name: Read version
         id: ver
