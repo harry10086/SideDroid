@@ -243,7 +243,9 @@ bool removeVddMonitor(const std::wstring& monitor) {
     DisplayLayout active;
     if (!queryActiveLayout(active)) return false;
     if (!layoutHasMonitor(active, monitor)) return true;
-    return applyLayout(layoutWithout(active, [&](const auto& p) { return targetPathOf(p) == monitor; }), false);
+    const auto without = layoutWithout(active, [&](const auto& p) { return targetPathOf(p) == monitor; });
+    if (without.paths.empty()) return true;  // only active display on a headless PC; disabling the driver removes it
+    return applyLayout(without, false);
 }
 
 std::wstring isolateVdd(const std::wstring& monitor, const std::vector<std::wstring>& keep) {
@@ -273,17 +275,18 @@ std::wstring isolateVdd(const std::wstring& monitor, const std::vector<std::wstr
     // One that belongs to another device is put back by that device's session.
     const auto cloned = [&](const DISPLAYCONFIG_PATH_INFO& p) { return isVddPath(p) && !ownSource(active, p); };
     if (std::any_of(active.paths.begin(), active.paths.end(), cloned)) {
-        logf("taking virtual displays out of a clone group");
-        if (!applyLayout(layoutWithout(active, cloned), false)) return {};
-        Sleep(500);
-        if (!queryActiveLayout(active)) return {};
+        const auto uncloned = layoutWithout(active, cloned);
+        if (!uncloned.paths.empty()) {
+            logf("taking virtual displays out of a clone group");
+            if (!applyLayout(uncloned, false)) return {};
+            Sleep(500);
+            if (!queryActiveLayout(active)) return {};
+        }
     }
 
+    // On a headless PC there may be no non-virtual display in `others`; adding `monitor` below
+    // still produces a valid non-empty layout.
     DisplayLayout others = layoutWithout(active, [&](const auto& p) { return targetPathOf(p) == monitor || stray(p); });
-    if (std::none_of(others.paths.begin(), others.paths.end(), [](const auto& p) { return !isVddPath(p); })) {
-        logf("no other display is active; refusing to change the layout");
-        return {};
-    }
 
     // A source on the driver's adapter that no other display is using. Paths can take a
     // moment to settle after the layout changed.

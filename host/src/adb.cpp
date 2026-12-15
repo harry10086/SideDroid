@@ -108,6 +108,57 @@ void AdbWatcher::killServer() {
     if (!adb.empty()) runCapture(adb, L"kill-server", nullptr, 8000);
 }
 
+std::string adbDeviceAbi(const std::string& serial) {
+    const auto adb = adbPath();
+    if (adb.empty() || serial.empty()) return "universal";
+    std::string out;
+    const auto args = L"-s " + widen(serial) + L" shell getprop ro.product.cpu.abi";
+    if (!runCapture(adb, args, &out, 8000)) return "universal";
+    // Trim whitespace / CR / LF.
+    while (!out.empty() && (out.back() == '\r' || out.back() == '\n' || out.back() == ' ' || out.back() == '\t')) out.pop_back();
+    if (out == "arm64-v8a" || out == "armeabi-v7a" || out == "x86_64") return out;
+    return "universal";
+}
+
+bool adbInstallApk(const std::string& serial, const std::wstring& apkPath, std::string* errorOut) {
+    const auto adb = adbPath();
+    if (adb.empty()) {
+        if (errorOut) *errorOut = "未找到 adb";
+        return false;
+    }
+    if (serial.empty()) {
+        if (errorOut) *errorOut = "未检测到已授权的 USB 设备";
+        return false;
+    }
+    std::string out;
+    const auto args = L"-s " + widen(serial) + L" install -r \"" + apkPath + L"\"";
+    // Allow generous time in case the phone displays a USB install confirmation prompt.
+    const bool ok = runCapture(adb, args, &out, 90000);
+    if (ok && out.find("Failure") == std::string::npos) {
+        logf("adb install succeeded on %s", serial.c_str());
+        return true;
+    }
+    logf("adb install failed on %s: %s", serial.c_str(), out.c_str());
+    if (errorOut) {
+        if (out.find("INSTALL_FAILED_UPDATE_INCOMPATIBLE") != std::string::npos) {
+            *errorOut = "签名与手机上已有版本不同，请先卸载旧版 SideDroid 再重试";
+        } else if (out.find("INSTALL_FAILED_USER_RESTRICTED") != std::string::npos || out.find("INSTALL_CANCELED_BY_USER") != std::string::npos) {
+            *errorOut = "请在手机开发者选项中允许 USB 安装并确认弹窗";
+        } else {
+            // Take the last non-empty line for diagnostics.
+            std::string last;
+            std::istringstream ss(out);
+            std::string line;
+            while (std::getline(ss, line)) {
+                while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+                if (!line.empty()) last = line;
+            }
+            *errorOut = last.empty() ? "adb install 超时或失败" : last;
+        }
+    }
+    return false;
+}
+
 void AdbWatcher::start() {
     running_ = true;
     thread_ = std::thread(&AdbWatcher::loop, this);

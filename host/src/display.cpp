@@ -37,7 +37,9 @@ std::vector<OutputInfo> listOutputs() {
             else hasOther = true;
             if (o.monitorId.empty()) o.monitorId = mon.DeviceID;
         }
-        if (!anyMonitor) continue;  // adapter output with nothing behind it
+        // An attached output on a headless PC may have no PnP monitor behind it,
+        // yet still be the active desktop (e.g. primary display under remote control).
+        if (!anyMonitor && !o.attached) continue;  // adapter output with nothing behind it
         // In a clone group one output carries several monitors. Changing its mode
         // would change the real display's resolution as well.
         o.isVdd = hasVdd && !hasOther;

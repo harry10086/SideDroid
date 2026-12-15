@@ -344,18 +344,28 @@ bool Session::prepareOutput(std::wstring* device, bool* isVirtual, DisplayMode* 
 
     auto displays = host_.lockDisplays();
     if (s.mirror) {
-        // Mirroring reads the main display as it is, so nothing about it changes.
-        vddPlaced_ = false;
-        host_.releaseDisplay(this, true);
+        // Mirroring reads a real main display as it is. On a headless PC with no capturable
+        // non-virtual primary output, fall through to the virtual display so there is still
+        // a desktop to show.
+        std::wstring realPrimary;
         for (const auto& o : listOutputs()) {
-            if (o.primary) {
-                *device = o.deviceName;
-                *isVirtual = false;
-                return true;
+            if (o.primary && !o.isVdd && findAdapterOfOutput(o.deviceName, nullptr, nullptr, nullptr)) {
+                realPrimary = o.deviceName;
+                break;
             }
         }
-        logf("no primary display found");
-        return false;
+        if (!realPrimary.empty()) {
+            vddPlaced_ = false;
+            host_.releaseDisplay(this, true);
+            *device = realPrimary;
+            *isVirtual = false;
+            return true;
+        }
+        if (!vddInstalled()) {
+            logf("no primary display found");
+            return false;
+        }
+        logf("no capturable primary display found; using the virtual display instead");
     }
 
     bool changedDriver = false;
@@ -1059,8 +1069,12 @@ bool Host::saveLayoutBeforeChange() {
     // A user who runs the driver on their own keeps it on the desktop afterwards.
     if (!(ownsDriver_ ? queryLayoutWithoutVdd(layout) : queryActiveLayout(layout))) return false;
     if (layout.paths.empty()) {
-        logf("no display besides the virtual one is active; not changing the layout");
-        return false;
+        // Headless PC with no other active display: there is no physical layout to save
+        // or restore; disabling the virtual display when the last device leaves is enough.
+        logf("no display besides the virtual one is active; proceeding without a saved layout");
+        savedLayout_ = {};
+        layoutSaved_ = true;
+        return true;
     }
     savedLayout_ = layout;
     layoutSaved_ = true;
@@ -1077,7 +1091,7 @@ bool Host::saveLayoutBeforeChange() {
 void Host::restoreLayoutNow() {
     auto lock = lockDisplays();
     if (!layoutSaved_) return;
-    if (applyLayout(savedLayout_, ownsDriver_)) logf("display layout restored");
+    if (!savedLayout_.paths.empty() && applyLayout(savedLayout_, ownsDriver_)) logf("display layout restored");
     layoutSaved_ = false;
     DeleteFileW(layoutFilePath().c_str());
 }
@@ -1331,8 +1345,8 @@ bool Host::start() {
         Updater::Config config;
         config.currentVersion = SIDEDROID_VERSION;
         if (opts_.updateTestBase.empty()) {
-            config.manifestUrl = L"https://raw.githubusercontent.com/Ryorin1337/SideDroid/main/update.json";
-            config.releaseBase = L"https://github.com/Ryorin1337/SideDroid/releases/download";
+            config.manifestUrl = L"https://raw.githubusercontent.com/harry10086/SideDroid/main/update.json";
+            config.releaseBase = L"https://github.com/harry10086/SideDroid/releases/download";
         } else {
             config.manifestUrl = opts_.updateTestBase + L"/update.json";
             config.releaseBase = opts_.updateTestBase;
@@ -1673,7 +1687,12 @@ std::string Host::statusJson() {
         first = false;
         o << "{\"id\":\"" << toHex(d.id.data(), d.id.size()) << "\",\"name\":\"" << jsonEscape(d.name) << "\"}";
     }
-    o << "]}";
+    const ApkInstallStatus apk = apkInstallStatus();
+    o << "],\"apkInstall\":{\"state\":\"" << jsonEscape(apk.state)
+      << "\",\"serial\":\"" << jsonEscape(apk.serial)
+      << "\",\"progress\":" << apk.progress
+      << ",\"message\":\"" << jsonEscape(apk.message) << "\"}";
+    o << "}";
     return o.str();
 }
 
@@ -1769,6 +1788,21 @@ void Host::setConsoleStartsWithWindows(bool on) {
     const LSTATUS r = RegSetKeyValueW(HKEY_CURRENT_USER, kRunKey, kConsoleRunValue, REG_SZ, command.c_str(),
                                       static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t)));
     if (r != ERROR_SUCCESS) logf("cannot set the console to start with Windows: %ld", r);
+}
+
+bool Host::installPhoneApk(const std::string& serial) {
+    if (!updater_) return false;
+    std::string target = serial;
+    if (target.empty()) {
+        for (const auto& d : adb_.devices()) {
+            if (d.state == "device") {
+                target = d.serial;
+                break;
+            }
+        }
+    }
+    if (target.empty()) return false;
+    return updater_->installPhoneApk(target);
 }
 
 std::string Host::startPairing() {
@@ -1870,6 +1904,9 @@ std::string Host::handleCommand(const std::string& json) {
     }
     if (cmd == "update_install") {
         return std::string(R"({"ok":)") + (installUpdate() ? "true" : "false") + "}";
+    }
+    if (cmd == "install_apk") {
+        return std::string(R"({"ok":)") + (installPhoneApk(jsonGetString(json, "serial")) ? "true" : "false") + "}";
     }
     return R"({"ok":false,"error":"unknown command"})";
 }

@@ -1,0 +1,153 @@
+name: Build SideDroid
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Read version
+        id: ver
+        shell: pwsh
+        run: |
+          $m = Select-String -Path CMakeLists.txt -Pattern 'project\(SideDroid VERSION ([0-9.]+)' | Select-Object -First 1
+          $v = $m.Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Build Windows Host, Console, and MSI
+        shell: powershell
+        run: |
+          .\scripts\package.ps1 -Version '${{ steps.ver.outputs.version }}' -SkipApk -JavaHome $env:JAVA_HOME
+
+      - name: Upload Windows MSI
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-msi
+          path: out/SideDroid-*-x64.msi
+
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-37" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Read version
+        id: ver
+        run: |
+          v=$(sed -n 's/^project(SideDroid VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Configure APK signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            cat > android/keystore.properties <<EOF
+          storeFile=$RUNNER_TEMP/release.jks
+          storeType=JKS
+          storePassword=$ANDROID_STORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+          else
+            keytool -genkeypair -v -keystore "$RUNNER_TEMP/ci-release.jks" -storetype PKCS12 \
+              -keyalg RSA -keysize 2048 -validity 3650 \
+              -alias sidedroid -storepass sidedroid -keypass sidedroid \
+              -dname "CN=SideDroid CI,O=SideDroid,C=CN"
+            cat > android/keystore.properties <<EOF
+          storeFile=$RUNNER_TEMP/ci-release.jks
+          storeType=PKCS12
+          storePassword=sidedroid
+          keyAlias=sidedroid
+          keyPassword=sidedroid
+          EOF
+          fi
+
+      - name: Build Android APKs
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --console=plain --no-daemon
+
+      - name: Stage APKs
+        run: |
+          mkdir -p out
+          v="${{ steps.ver.outputs.version }}"
+          for abi in arm64-v8a armeabi-v7a x86_64 universal; do
+            cp "android/app/build/outputs/apk/release/app-${abi}-release.apk" "out/SideDroid-${v}-android-${abi}.apk"
+          done
+
+      - name: Upload Android APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apks
+          path: out/SideDroid-*-android-*.apk
+
+  release:
+    needs: [build-windows, build-android]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release-files
+          sha256sum SideDroid-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-files/* --clobber
+          else
+            gh release create "$TAG" release-files/* \
+              --title "SideDroid $TAG" \
+              --notes "SideDroid $TAG release built by GitHub Actions."
+          fi

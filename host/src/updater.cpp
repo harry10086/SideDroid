@@ -10,6 +10,7 @@
 #include <functional>
 #include <vector>
 
+#include "adb.h"
 #include "ipc.h"
 #include "log.h"
 
@@ -100,16 +101,24 @@ int compareVersions(const std::string& a, const std::string& b) {
     return 0;
 }
 
+static std::string normalizeHex64(std::string s) {
+    if (s.size() != 64) return {};
+    for (char& c : s) {
+        c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return {};
+    }
+    return s;
+}
+
 std::optional<UpdateManifest> parseUpdateManifest(const std::string& json) {
     UpdateManifest m;
     m.version = jsonGetString(json, "version");
     m.notes = jsonGetString(json, "notes");
-    m.msiSha256 = jsonGetString(json, "msi");
-    if (!isValidVersion(m.version) || m.msiSha256.size() != 64) return std::nullopt;
-    for (char& c : m.msiSha256) {
-        c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
-        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return std::nullopt;
-    }
+    m.msiSha256 = normalizeHex64(jsonGetString(json, "msi"));
+    m.apkArm64Sha256 = normalizeHex64(jsonGetString(json, "arm64-v8a"));
+    m.apkArm32Sha256 = normalizeHex64(jsonGetString(json, "armeabi-v7a"));
+    m.apkX64Sha256 = normalizeHex64(jsonGetString(json, "x86_64"));
+    if (!isValidVersion(m.version) || m.msiSha256.empty()) return std::nullopt;
     if (m.notes.size() > kMaxNotesBytes) {
         // Not in the middle of a character.
         size_t cut = kMaxNotesBytes;
@@ -160,19 +169,51 @@ void Updater::setState(const char* state, int progress) {
     status_.progress = progress;
 }
 
+ApkInstallStatus Updater::apkInstallStatus() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return apkStatus_;
+}
+
+bool Updater::installPhoneApk(const std::string& serial) {
+    if (serial.empty()) return false;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (apkStatus_.state == "downloading" || apkStatus_.state == "installing") return false;
+        apkInstallRequested_ = true;
+        apkSerial_ = serial;
+        apkStatus_ = ApkInstallStatus{"downloading", serial, "", 0};
+    }
+    wake_.notify_all();
+    return true;
+}
+
+void Updater::setApkState(const char* state, int progress, const std::string& message) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    apkStatus_.state = state;
+    apkStatus_.progress = progress;
+    apkStatus_.message = message;
+}
+
 void Updater::run() {
     auto next = std::chrono::steady_clock::now() + kFirstCheckDelay;
     while (true) {
         bool installNow = false;
+        bool apkNow = false;
+        std::string apkSerial;
         {
             std::unique_lock<std::mutex> lock(mutex_);
-            wake_.wait_until(lock, next, [&] { return stopping_ || installRequested_; });
+            wake_.wait_until(lock, next, [&] { return stopping_ || installRequested_ || apkInstallRequested_; });
             if (stopping_) return;
             installNow = installRequested_;
             installRequested_ = false;
+            apkNow = apkInstallRequested_;
+            apkInstallRequested_ = false;
+            apkSerial = apkSerial_;
         }
         if (installNow) {
             downloadAndInstall();
+        } else if (apkNow) {
+            downloadAndInstallApk(apkSerial);
         } else {
             next = std::chrono::steady_clock::now() + (check() ? kCheckInterval : kRetryInterval);
         }
@@ -279,7 +320,7 @@ bool Updater::check() {
     return true;
 }
 
-bool Updater::download(const std::wstring& url, const std::wstring& path) {
+bool Updater::download(const std::wstring& url, const std::wstring& path, const std::function<void(int)>& onProgress) {
     const std::wstring part = path + L".part";
     FILE* f = _wfopen(part.c_str(), L"wb");
     if (!f) {
@@ -294,7 +335,7 @@ bool Updater::download(const std::wstring& url, const std::wstring& path) {
         const int percent = total ? static_cast<int>(done * 100 / total) : 0;
         if (percent != shown) {
             shown = percent;
-            setState("downloading", percent);
+            if (onProgress) onProgress(percent);
         }
         return true;
     });
@@ -321,7 +362,7 @@ void Updater::downloadAndInstall() {
     // A finished download from an earlier attempt saves a slow connection the repeat.
     if (sha256OfFile(path) != m.msiSha256) {
         logf("update: downloading %s", m.version.c_str());
-        if (!download(config_.releaseBase + L"/v" + version + L"/" + fileName, path)) {
+        if (!download(config_.releaseBase + L"/v" + version + L"/" + fileName, path, [&](int pct) { setState("downloading", pct); })) {
             logf("update: download failed");
             setState("failed");
             return;
@@ -365,6 +406,57 @@ void Updater::downloadAndInstall() {
         logf("update: the installer ended with %lu", code);
         setState("available");
     }
+}
+
+void Updater::downloadAndInstallApk(const std::string& serial) {
+    const std::string abi = adbDeviceAbi(serial);
+    std::string version = config_.currentVersion;
+    std::string expectedSha;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (manifest_ && compareVersions(manifest_->version, version) >= 0) {
+            version = manifest_->version;
+            if (abi == "arm64-v8a") expectedSha = manifest_->apkArm64Sha256;
+            else if (abi == "armeabi-v7a") expectedSha = manifest_->apkArm32Sha256;
+            else if (abi == "x86_64") expectedSha = manifest_->apkX64Sha256;
+        }
+    }
+    CreateDirectoryW(updatesDir().c_str(), nullptr);
+    const std::wstring wver = widen(version);
+    auto tryDownload = [&](const std::string& suffix, const std::string& sha, std::wstring* outPath) -> bool {
+        const std::wstring fileName = L"SideDroid-" + wver + L"-android-" + widen(suffix) + L".apk";
+        const std::wstring path = updatesDir() + L"\\" + fileName;
+        const bool cached = GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES &&
+                            (sha.empty() || sha256OfFile(path) == sha);
+        if (!cached) {
+            const std::wstring url = config_.releaseBase + L"/v" + wver + L"/" + fileName;
+            logf("apk: downloading %s for %s", narrow(fileName).c_str(), serial.c_str());
+            if (!download(url, path, [&](int pct) { setApkState("downloading", pct); })) return false;
+            if (!sha.empty() && sha256OfFile(path) != sha) {
+                logf("apk: checksum mismatch for %s", narrow(fileName).c_str());
+                DeleteFileW(path.c_str());
+                return false;
+            }
+        }
+        *outPath = path;
+        return true;
+    };
+
+    std::wstring apkPath;
+    if (!tryDownload(abi, expectedSha, &apkPath)) {
+        if (abi == "universal" || !tryDownload("universal", {}, &apkPath)) {
+            setApkState("failed", 0, "下载 APK 失败，请检查网络或 Release 是否已发布");
+            return;
+        }
+    }
+
+    setApkState("installing", 100);
+    std::string err;
+    if (!adbInstallApk(serial, apkPath, &err)) {
+        setApkState("failed", 0, err);
+        return;
+    }
+    setApkState("done", 100, "已安装版本 " + version);
 }
 
 }  // namespace sd

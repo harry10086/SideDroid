@@ -145,7 +145,7 @@ fun main(args: Array<String>) {
             Console(connected.copy(devices = listOf(pixel, pixel.copy(id = "b", name = "Galaxy Tab S9", transport = "wifi", settings = HostSettings(mirror = true)))))
         }
         render(out, "console-no-driver", 460, 860, dark) { Console(HostStatus(reachable = true, virtualDisplayInstalled = false)) }
-        render(out, "console-pairing", 460, 860, dark) { Console(HostStatus(reachable = true, pairingCode = "K7QM-2XPD", pairingSeconds = 94)) }
+        render(out, "console-pairing", 460, 860, dark) { Console(HostStatus(reachable = true, pairingCode = "482917", pairingSeconds = 94)) }
 
         val hosts = listOf(
             DiscoveredHost("MY-LAPTOP", "192.168.1.23", 27183, true),

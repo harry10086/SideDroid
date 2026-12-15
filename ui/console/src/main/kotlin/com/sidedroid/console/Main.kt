@@ -66,6 +66,12 @@ fun main(args: Array<String>) {
         single.signalExisting()
         return
     }
+    // Transparent undecorated windows fail to render on older Windows GPUs without DX12 when
+    // Skiko falls back to OpenGL. SOFTWARE_FAST works reliably everywhere and is light enough
+    // for a settings window, while still honoring an explicit user override.
+    if (System.getProperty("skiko.renderApi").isNullOrEmpty() && System.getenv("SKIKO_RENDER_API").isNullOrEmpty()) {
+        System.setProperty("skiko.renderApi", "SOFTWARE_FAST")
+    }
     runConsole(args, instance, single)
 }
 
@@ -121,8 +127,12 @@ private fun runConsole(args: Array<String>, instance: String?, single: SingleIns
                 if (withContext(Dispatchers.IO) { single.takeSignal() }) {
                     windowState.isMinimized = false
                     window.isVisible = true
+                    // Windows blocks focus stealing from background processes and only flashes
+                    // the taskbar button; briefly raising always-on-top brings the window forward.
+                    window.isAlwaysOnTop = true
                     window.toFront()
                     window.requestFocus()
+                    window.isAlwaysOnTop = false
                 }
             }
         }
@@ -152,6 +162,7 @@ private fun runConsole(args: Array<String>, instance: String?, single: SingleIns
                             onUnpair = { id -> act { client.unpair(id) } },
                             onStartService = { act { client.startHost() } },
                             onInstallUpdate = { act { client.installUpdate() } },
+                            onInstallPhoneApk = { act { client.installPhoneApk() } },
                             onSetConsoleAutostart = { on -> act { client.setConsoleAutostart(on) } },
                         ),
                         serviceStopped = serviceStopped,

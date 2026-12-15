@@ -465,11 +465,11 @@ static void testDelayStatsRatecontrol() {
 }
 
 static void testSecure() {
-    CHECK(normalizePairingCode("k7qm-2xpd") == "K7QM2XPD");
-    CHECK(normalizePairingCode("O1il") == "0111");
+    CHECK(normalizePairingCode("482-917") == "482917");
+    CHECK(normalizePairingCode(" 482 917 ") == "482917");
     auto code = generatePairingCode();
-    CHECK(code.size() == 9 && code[4] == '-');
-    CHECK(normalizePairingCode(code).size() == 8);
+    CHECK(code.size() == 6);
+    CHECK(normalizePairingCode(code) == code);
 
     Key32 key{};
     key[0] = 42;
@@ -537,13 +537,13 @@ static void testHandshake() {
     auto usbRemote = runHandshake(AuthMode::Usb, "", "", zero, std::nullopt, false);
     CHECK(!usbRemote.client && !usbRemote.host);
 
-    auto pair = runHandshake(AuthMode::Pairing, "abcd-2345", "ABCD2345", zero, std::nullopt, false);
+    auto pair = runHandshake(AuthMode::Pairing, "482-917", "482917", zero, std::nullopt, false);
     CHECK(pair.client && pair.host && pair.c.keys.pairSecret == pair.h.keys.pairSecret);
 
-    auto wrong = runHandshake(AuthMode::Pairing, "ABCD-2346", "ABCD-2345", zero, std::nullopt, false);
+    auto wrong = runHandshake(AuthMode::Pairing, "482918", "482917", zero, std::nullopt, false);
     CHECK(!wrong.client && !wrong.host);
 
-    auto noCode = runHandshake(AuthMode::Pairing, "ABCD-2345", "", zero, std::nullopt, false);
+    auto noCode = runHandshake(AuthMode::Pairing, "482917", "", zero, std::nullopt, false);
     CHECK(!noCode.client && !noCode.host);
 
     auto paired = runHandshake(AuthMode::Paired, "", "", secret, secret, false);

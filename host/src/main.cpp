@@ -56,7 +56,33 @@ std::wstring exeDir() {
     return dir;
 }
 
+HWND findConsoleWindow() {
+    struct Search {
+        HWND found = nullptr;
+    } s;
+    EnumWindows(
+        [](HWND hwnd, LPARAM lp) -> BOOL {
+            if (!IsWindowVisible(hwnd)) return TRUE;
+            wchar_t title[64]{};
+            if (GetWindowTextW(hwnd, title, ARRAYSIZE(title)) <= 0 || std::wstring(title) != L"SideDroid") return TRUE;
+            wchar_t cls[64]{};
+            if (GetClassNameW(hwnd, cls, ARRAYSIZE(cls)) <= 0 || std::wstring(cls) != L"SunAwtFrame") return TRUE;
+            reinterpret_cast<Search*>(lp)->found = hwnd;
+            return FALSE;
+        },
+        reinterpret_cast<LPARAM>(&s));
+    return s.found;
+}
+
 void openConsole() {
+    // If the console is already running, raise it directly while the tray holds foreground
+    // permission; spawning a second process only lets the background window flash the taskbar.
+    if (HWND existing = findConsoleWindow()) {
+        if (IsIconic(existing)) ShowWindow(existing, SW_RESTORE);
+        else ShowWindow(existing, SW_SHOW);
+        SetForegroundWindow(existing);
+        return;
+    }
     // Whatever goes wrong elsewhere, a burst of clicks or messages cannot pile up processes.
     static ULONGLONG last = 0;
     const ULONGLONG now = GetTickCount64();

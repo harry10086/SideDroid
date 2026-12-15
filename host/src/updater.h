@@ -25,6 +25,9 @@ struct UpdateManifest {
     std::string version;
     std::string notes;
     std::string msiSha256;  // lower case hex
+    std::string apkArm64Sha256;
+    std::string apkArm32Sha256;
+    std::string apkX64Sha256;
 };
 // Nothing unless the version and the checksum are well formed.
 std::optional<UpdateManifest> parseUpdateManifest(const std::string& json);
@@ -35,6 +38,14 @@ struct UpdateStatus {
     std::string version;
     std::string notes;
     int progress = 0;  // percent, while downloading
+};
+
+struct ApkInstallStatus {
+    // idle, downloading, installing, done or failed
+    std::string state = "idle";
+    std::string serial;
+    std::string message;
+    int progress = 0;
 };
 
 class Updater {
@@ -54,14 +65,19 @@ public:
     UpdateStatus status();
     // Downloads and installs what the last check found. False when there is nothing to do.
     bool install();
+    ApkInstallStatus apkInstallStatus();
+    // Downloads the matching Android APK and installs it onto a USB-connected device via ADB.
+    bool installPhoneApk(const std::string& serial);
 
 private:
     void run();
     bool check();
     void downloadAndInstall();
-    bool download(const std::wstring& url, const std::wstring& path);
+    void downloadAndInstallApk(const std::string& serial);
+    bool download(const std::wstring& url, const std::wstring& path, const std::function<void(int)>& onProgress);
     bool httpGet(const std::wstring& url, const std::function<bool(const BYTE*, DWORD, uint64_t)>& sink);
     void setState(const char* state, int progress = 0);
+    void setApkState(const char* state, int progress = 0, const std::string& message = {});
 
     Config config_;
     std::thread thread_;
@@ -69,8 +85,11 @@ private:
     std::condition_variable wake_;
     bool stopping_ = false;
     bool installRequested_ = false;
+    bool apkInstallRequested_ = false;
+    std::string apkSerial_;
     std::optional<UpdateManifest> manifest_;
     UpdateStatus status_;
+    ApkInstallStatus apkStatus_;
     void* request_ = nullptr;  // the request in progress, closed to cancel it
 };
 

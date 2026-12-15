@@ -123,6 +123,8 @@ public:
     bool ownsDriver() const { return ownsDriver_; }
     UpdateStatus updateStatus() { return updater_ ? updater_->status() : UpdateStatus{}; }
     bool installUpdate() { return updater_ && updater_->install(); }
+    ApkInstallStatus apkInstallStatus() { return updater_ ? updater_->apkInstallStatus() : ApkInstallStatus{}; }
+    bool installPhoneApk(const std::string& serial = {});
 
 private:
     // One accepted socket, from the handshake until it is gone.

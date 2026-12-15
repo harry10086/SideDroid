@@ -19,8 +19,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Only ever goes up from here: Android refuses to install a lower one over an existing app.
-        versionCode = 5
-        versionName = "0.1.1"
+        versionCode = 6
+        versionName = "0.1.2"
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_static", "-DSIDEDROID_BUILD_TESTS=OFF")

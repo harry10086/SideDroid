@@ -29,9 +29,9 @@ bool secureRandom(void* out, size_t n);
 
 Key32 pskFromPairingCode(const std::string& code, const uint8_t clientPub[32], const uint8_t hostPub[32]);
 
-// Generates a one-time pairing code like "K7QM-2XPD" (40 bits, Crockford base32).
+// Generates a one-time 6-digit pairing code like "482917".
 std::string generatePairingCode();
-// Removes separators and folds case and look-alike characters.
+// Keeps only ASCII digits, stripping spaces or other separators.
 std::string normalizePairingCode(const std::string& code);
 
 struct SessionKeys {

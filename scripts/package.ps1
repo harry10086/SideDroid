@@ -5,7 +5,7 @@
 #   update.json                       goes in the repository once the release is public
 # Windows parts build here; the APKs build inside WSL, where the Android SDK lives.
 param(
-    [string]$Version = '0.1.1',
+    [string]$Version = '0.1.2',
     # What the update prompt says. Separate lines with `n.
     [string]$Notes = '',
     [string]$JavaHome = 'C:\Program Files\Microsoft\jdk-17.0.18.8-hotspot',
@@ -59,15 +59,13 @@ Remove-Item "$out\SHA256SUMS.txt", "$out\update.json" -ErrorAction SilentlyConti
 function Require-Success($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed ($LASTEXITCODE)" } }
 
 Write-Host '== Host'
-$generator = 'Visual Studio 18 2026'
+$cmakeArgs = @('-S', $root, '-B', "$root\build", '-A', 'x64')
 $cache = Join-Path $root 'build\CMakeCache.txt'
 if (Test-Path $cache) {
     $generatorLine = Select-String -Path $cache -Pattern '^CMAKE_GENERATOR:INTERNAL=(.+)$' | Select-Object -First 1
-    if ($generatorLine) { $generator = $generatorLine.Matches[0].Groups[1].Value }
-} elseif (Test-Path 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat') {
-    $generator = 'Visual Studio 17 2022'
+    if ($generatorLine) { $cmakeArgs += @('-G', $generatorLine.Matches[0].Groups[1].Value) }
 }
-& $cmake -S $root -B "$root\build" -G $generator -A x64 | Out-Null
+& $cmake @cmakeArgs | Out-Null
 Require-Success 'cmake configure'
 & $cmake --build "$root\build" --config Release --parallel | Out-Null
 Require-Success 'cmake build'

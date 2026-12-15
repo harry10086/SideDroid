@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 data class DiscoveredHost(val name: String, val address: String, val port: Int, val paired: Boolean)
@@ -204,16 +206,17 @@ fun PairingDialog(hostName: String, wrongCode: Boolean, onSubmit: (String) -> Un
                 Text("在电脑控制台点击“添加设备”，然后输入显示的配对码。")
                 OutlinedTextField(
                     value = code,
-                    onValueChange = { code = it.uppercase().take(9) },
+                    onValueChange = { code = it.filter(Char::isDigit).take(6) },
                     singleLine = true,
                     isError = wrongCode,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     label = { Text("配对码") },
                     supportingText = if (wrongCode) ({ Text("配对码不正确或已过期") }) else null,
-                    placeholder = { Text("K7QM-2XPD") },
+                    placeholder = { Text("482917") },
                 )
             }
         },
-        confirmButton = { TextButton(enabled = code.length >= 8, onClick = { onSubmit(code) }) { Text("配对") } },
+        confirmButton = { TextButton(enabled = code.length == 6, onClick = { onSubmit(code) }) { Text("配对") } },
         dismissButton = { TextButton(onClick = onCancel) { Text("取消") } },
     )
 }

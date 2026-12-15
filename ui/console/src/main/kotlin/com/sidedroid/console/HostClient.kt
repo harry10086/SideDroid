@@ -53,6 +53,13 @@ data class ConnectedDevice(
     val options: DisplayOptionsUi = DisplayOptionsUi(),
 )
 
+data class ApkInstallUi(
+    val state: String = "idle",  // idle, downloading, installing, done, failed
+    val serial: String = "",
+    val progress: Int = 0,
+    val message: String = "",
+)
+
 data class HostStatus(
     val reachable: Boolean = false,
     val devices: List<ConnectedDevice> = emptyList(),
@@ -68,6 +75,7 @@ data class HostStatus(
     val paired: List<PairedDevice> = emptyList(),
     val options: DisplayOptionsUi = DisplayOptionsUi(),
     val update: UpdateUi? = null,
+    val apkInstall: ApkInstallUi = ApkInstallUi(),
     val gpus: List<String> = emptyList(),
     val vddGpu: String = "",
     val vddGpuEditable: Boolean = true,
@@ -151,6 +159,9 @@ fun parseStatus(line: String): HostStatus {
             }
             stage?.let { UpdateUi(s("version", u), s("notes", u), it, i("progress", u)) }
         },
+        apkInstall = o["apkInstall"]?.jsonObject?.let { a ->
+            ApkInstallUi(s("state", a).ifEmpty { "idle" }, s("serial", a), i("progress", a), s("message", a))
+        } ?: ApkInstallUi(),
     )
 }
 
@@ -255,6 +266,9 @@ class HostClient(private val pipePath: String = """\\.\pipe\SideDroidHost""", pr
     }
     fun installDriver() { exchange("""{"cmd":"install_driver"}""") }
     fun installUpdate() { exchange("""{"cmd":"update_install"}""") }
+    fun installPhoneApk(serial: String = "") {
+        exchange(buildJsonObject { put("cmd", "install_apk"); put("serial", serial) }.toString())
+    }
     fun unpair(id: String) {
         exchange(buildJsonObject { put("cmd", "unpair"); put("id", id) }.toString())
     }

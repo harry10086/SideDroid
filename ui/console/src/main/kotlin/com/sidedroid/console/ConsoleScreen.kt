@@ -16,6 +16,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -52,6 +53,7 @@ data class ConsoleActions(
     val onUnpair: (String) -> Unit = {},
     val onStartService: () -> Unit = {},
     val onInstallUpdate: () -> Unit = {},
+    val onInstallPhoneApk: () -> Unit = {},
     val onSetConsoleAutostart: (Boolean) -> Unit = {},
     val onSetVddGpu: (String) -> Unit = {},
 )
@@ -204,6 +206,38 @@ fun ConsoleScreen(
                         { actions.onSetDisplay(selected?.id, set.copy(allowWireless = allowWireless, encoder = it)) },
                         enabled = status.reachable,
                     )
+                }
+            }
+        }
+
+        if (status.usbCount > 0 || status.apkInstall.state != "idle") {
+            SectionCard {
+                val apk = status.apkInstall
+                val busy = apk.state == "downloading" || apk.state == "installing"
+                Text("手机端应用（USB 安装）", style = MaterialTheme.typography.titleMedium)
+                val subtitle = when (apk.state) {
+                    "downloading" -> "正在下载对应架构的 APK（${apk.progress}%）…"
+                    "installing" -> "正在通过 USB 安装，请在手机上确认安装提示…"
+                    "done" -> apk.message.ifEmpty { "手机端 APK 已安装" }
+                    "failed" -> "安装失败：${apk.message.ifEmpty { "请重试" }}"
+                    else -> "已检测到 USB 设备，可直接下载并安装 SideDroid 手机端 APK"
+                }
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (apk.state == "failed") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (apk.state == "downloading") {
+                    LinearProgressIndicator(progress = { apk.progress / 100f }, modifier = Modifier.fillMaxWidth())
+                } else if (apk.state == "installing") {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                if (status.usbCount > 0) {
+                    FilledTonalButton(onClick = actions.onInstallPhoneApk, enabled = status.reachable && !busy) {
+                        Icon(SdIcons.Phone, null, Modifier.size(18.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text(if (apk.state == "failed") "重试安装手机端 APK" else "下载并安装手机端 APK")
+                    }
                 }
             }
         }

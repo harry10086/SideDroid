@@ -1,5 +1,6 @@
 #include "sidedroid/secure.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -15,8 +16,6 @@ extern "C" {
 #include <windows.h>
 #include <bcrypt.h>
 #pragma comment(lib, "bcrypt.lib")
-#else
-#include <cstdio>
 #endif
 
 namespace sd {
@@ -34,27 +33,26 @@ bool secureRandom(void* out, size_t n) {
 #endif
 }
 
-static const char kBase32[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-
 std::string generatePairingCode() {
-    uint8_t r[8];
-    if (!secureRandom(r, sizeof(r))) std::abort();  // never fall back to weak randomness
-    std::string s;
-    for (int i = 0; i < 8; ++i) {
-        if (i == 4) s.push_back('-');
-        s.push_back(kBase32[r[i] & 31]);
-    }
-    crypto_wipe(r, sizeof(r));
-    return s;
+    // Rejection sampling avoids modulo bias across 000000..999999.
+    constexpr uint32_t kBound = 1'000'000;
+    constexpr uint32_t kLimit = (UINT32_MAX / kBound) * kBound;
+    uint32_t v = 0;
+    do {
+        if (!secureRandom(&v, sizeof(v))) std::abort();  // never fall back to weak randomness
+    } while (v >= kLimit);
+    uint32_t n = v % kBound;
+    crypto_wipe(&v, sizeof(v));
+    char buf[7];
+    std::snprintf(buf, sizeof(buf), "%06u", n);
+    crypto_wipe(&n, sizeof(n));
+    return buf;
 }
 
 std::string normalizePairingCode(const std::string& code) {
     std::string s;
     for (char c : code) {
-        if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
-        if (c == 'O') c = '0';
-        if (c == 'I' || c == 'L') c = '1';
-        if (std::strchr(kBase32, c) && c != 0) s.push_back(c);
+        if (c >= '0' && c <= '9') s.push_back(c);
     }
     return s;
 }

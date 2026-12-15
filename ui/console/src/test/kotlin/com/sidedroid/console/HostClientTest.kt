@@ -53,7 +53,7 @@ class HostClientTest {
             "settings":{"width":1280,"height":720,"hz":60,"maxKbps":9000,"mirror":false,"scale":100},
             "options":{"phoneW":3168,"phoneH":1440,"pcW":2560,"pcH":1600,"recommendedScale":225,"currentScale":175,"rates":[60,120],"resolutions":[{"w":1920,"h":1080}]}},
             {"id":"bb","name":"Tab","settings":{"mirror":true}}],
-            "virtualDisplayInstalled":true,"adbFound":false,"pairingCode":"K7QM-2XPD","pairingSeconds":88,
+            "virtualDisplayInstalled":true,"adbFound":false,"pairingCode":"482917","pairingSeconds":88,
             "settings":{"width":1920,"height":1080,"hz":90,"maxKbps":25000,"allowWireless":false,"mirror":true,"scale":175},
             "options":{"phoneW":0,"phoneH":0,"pcW":2560,"pcH":1600,"recommendedScale":0,"currentScale":0,"rates":[],"resolutions":[]},
             "usbDevices":[{"serial":"A","state":"device"},{"serial":"B","state":"unauthorized"}],

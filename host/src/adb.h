@@ -17,6 +17,11 @@ struct AdbDevice {
 
 // Parses `adb devices` output. Pure, for testing.
 std::vector<AdbDevice> parseAdbDevices(const std::string& output);
+// Queries ro.product.cpu.abi on a connected USB device and maps it to a SideDroid APK ABI
+// ("arm64-v8a", "armeabi-v7a", "x86_64", or "universal").
+std::string adbDeviceAbi(const std::string& serial);
+// Installs an APK onto the given USB device via `adb install -r`.
+bool adbInstallApk(const std::string& serial, const std::wstring& apkPath, std::string* errorOut = nullptr);
 
 class AdbWatcher {
 public:
