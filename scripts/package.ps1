@@ -117,6 +117,16 @@ $code = $LASTEXITCODE
 Pop-Location
 if ($code -ne 0) { throw "console build failed ($code)" }
 Copy-Item "$root\ui\console\build\compose\binaries\main\app\SideDroid" "$dist\console" -Recurse
+# Ensure the bundled JVM and launcher run on machines without the VC++ Redistributable installed.
+foreach ($dll in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll') {
+    $src = @("$JavaHome\bin\$dll", "$env:SystemRoot\System32\$dll") | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $src) { throw "Missing VC++ runtime DLL for console: $dll" }
+    foreach ($dstDir in "$dist\console", "$dist\console\runtime\bin") {
+        if (-not (Test-Path (Join-Path $dstDir $dll))) {
+            Copy-Item $src $dstDir -Force
+        }
+    }
+}
 
 Copy-Item "$root\docs\THIRD_PARTY.md" "$dist\THIRD_PARTY.md"
 Copy-Item "$root\LICENSE" "$dist\LICENSE.txt"
