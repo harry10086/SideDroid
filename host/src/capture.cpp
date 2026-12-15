@@ -218,6 +218,142 @@ std::vector<EncoderChoice> encoderChoices() {
 
 DesktopCapture::~DesktopCapture() {
     if (frameHeld_ && dup_) dup_->ReleaseFrame();
+    closeGdi();
+}
+
+void DesktopCapture::closeGdi() {
+    if (gdiMemDc_ && gdiOldBmp_) SelectObject(gdiMemDc_, gdiOldBmp_);
+    if (gdiBitmap_) DeleteObject(gdiBitmap_);
+    if (gdiMemDc_) DeleteDC(gdiMemDc_);
+    gdiMemDc_ = nullptr;
+    gdiBitmap_ = nullptr;
+    gdiOldBmp_ = nullptr;
+    gdiBits_ = nullptr;
+    gdiMode_ = false;
+}
+
+bool DesktopCapture::openGdi(const std::wstring& deviceName) {
+    closeGdi();
+    DEVMODEW dm{};
+    dm.dmSize = sizeof(dm);
+    if (!EnumDisplaySettingsExW(deviceName.c_str(), ENUM_CURRENT_SETTINGS, &dm, 0) ||
+        dm.dmPelsWidth == 0 || dm.dmPelsHeight == 0) {
+        logf("GDI capture: cannot query mode for %s", narrow(deviceName).c_str());
+        return false;
+    }
+    gdiDeviceName_ = deviceName;
+    gdiX_ = dm.dmPosition.x;
+    gdiY_ = dm.dmPosition.y;
+    width_ = static_cast<int>(dm.dmPelsWidth);
+    height_ = static_cast<int>(dm.dmPelsHeight);
+
+    if (!device_) {
+        const auto hw = listHardwareAdapters();
+        if (!hw.empty()) {
+            luid_ = hw.front().first;
+            device_ = createDeviceOnAdapter(luid_, &ctx_);
+        }
+        if (!device_) {
+            const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
+            if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                                         levels, 2, D3D11_SDK_VERSION, &device_, nullptr, &ctx_))) {
+                logf("GDI capture: cannot create D3D11 device");
+                return false;
+            }
+            ComPtr<ID3D10Multithread> mt;
+            if (SUCCEEDED(device_.As(&mt))) mt->SetMultithreadProtected(TRUE);
+            ComPtr<IDXGIDevice> dxgiDev;
+            ComPtr<IDXGIAdapter> ad;
+            DXGI_ADAPTER_DESC d{};
+            if (SUCCEEDED(device_.As(&dxgiDev)) && SUCCEEDED(dxgiDev->GetAdapter(&ad)) && SUCCEEDED(ad->GetDesc(&d)))
+                luid_ = d.AdapterLuid;
+        }
+    }
+
+    D3D11_TEXTURE2D_DESC td{};
+    td.Width = width_;
+    td.Height = height_;
+    td.MipLevels = 1;
+    td.ArraySize = 1;
+    td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    td.SampleDesc.Count = 1;
+    td.Usage = D3D11_USAGE_DEFAULT;
+    td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    if (FAILED(device_->CreateTexture2D(&td, nullptr, &composed_))) return false;
+
+    HDC screenDc = GetDC(nullptr);
+    if (!screenDc) return false;
+    gdiMemDc_ = CreateCompatibleDC(screenDc);
+    BITMAPINFO bi{};
+    bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
+    bi.bmiHeader.biWidth = width_;
+    bi.bmiHeader.biHeight = -height_;  // top-down BGRA
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+    gdiBitmap_ = gdiMemDc_ ? CreateDIBSection(screenDc, &bi, DIB_RGB_COLORS, &gdiBits_, nullptr, 0) : nullptr;
+    ReleaseDC(nullptr, screenDc);
+    if (!gdiMemDc_ || !gdiBitmap_ || !gdiBits_) {
+        closeGdi();
+        return false;
+    }
+    gdiOldBmp_ = SelectObject(gdiMemDc_, gdiBitmap_);
+    gdiMode_ = true;
+    gdiLastTickMs_ = 0;
+    gdiFrameCount_ = 0;
+    logf("capture opened (GDI fallback): %s %dx%d at (%d,%d)", narrow(deviceName).c_str(), width_, height_, gdiX_, gdiY_);
+    return true;
+}
+
+CaptureResult DesktopCapture::acquireGdi(int timeoutMs) {
+    const uint64_t now = GetTickCount64();
+    if (gdiLastTickMs_ != 0) {
+        const uint64_t elapsed = now - gdiLastTickMs_;
+        if (elapsed < 16) {
+            const DWORD waitMs = static_cast<DWORD>(std::min<uint64_t>(16 - elapsed, static_cast<uint64_t>(std::max(1, timeoutMs))));
+            Sleep(waitMs);
+        }
+    }
+    gdiLastTickMs_ = GetTickCount64();
+
+    // Periodically check whether the output mode changed or disappeared.
+    if (++gdiFrameCount_ % 30 == 0) {
+        DEVMODEW dm{};
+        dm.dmSize = sizeof(dm);
+        if (!EnumDisplaySettingsExW(gdiDeviceName_.c_str(), ENUM_CURRENT_SETTINGS, &dm, 0) ||
+            static_cast<int>(dm.dmPelsWidth) != width_ || static_cast<int>(dm.dmPelsHeight) != height_ ||
+            dm.dmPosition.x != gdiX_ || dm.dmPosition.y != gdiY_) {
+            return CaptureResult::Lost;
+        }
+    }
+
+    HDC screenDc = GetDC(nullptr);
+    if (!screenDc) return CaptureResult::Lost;
+    const BOOL ok = BitBlt(gdiMemDc_, 0, 0, width_, height_, screenDc, gdiX_, gdiY_, SRCCOPY | CAPTUREBLT);
+    ReleaseDC(nullptr, screenDc);
+    if (!ok) return CaptureResult::Lost;
+
+    // Composite the cursor onto the captured frame if it lies within this display.
+    CURSORINFO ci{};
+    ci.cbSize = sizeof(ci);
+    if (GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING)) {
+        ICONINFO ii{};
+        int hx = 0, hy = 0;
+        if (GetIconInfo(ci.hCursor, &ii)) {
+            hx = static_cast<int>(ii.xHotspot);
+            hy = static_cast<int>(ii.yHotspot);
+            if (ii.hbmMask) DeleteObject(ii.hbmMask);
+            if (ii.hbmColor) DeleteObject(ii.hbmColor);
+        }
+        const int cx = ci.ptScreenPos.x - gdiX_ - hx;
+        const int cy = ci.ptScreenPos.y - gdiY_ - hy;
+        if (cx > -64 && cy > -64 && cx < width_ && cy < height_) {
+            DrawIconEx(gdiMemDc_, cx, cy, ci.hCursor, 0, 0, 0, nullptr, DI_NORMAL);
+        }
+    }
+
+    ctx_->UpdateSubresource(composed_.Get(), 0, nullptr, gdiBits_, static_cast<UINT>(width_ * 4), 0);
+    return CaptureResult::NewFrame;
 }
 
 bool DesktopCapture::openShared(const std::wstring& deviceName) {
@@ -253,11 +389,11 @@ bool DesktopCapture::open(const std::wstring& deviceName, bool shared) {
     UINT vendor = 0;
     std::wstring adapterDesc;
     if (!findAdapterOfOutput(deviceName, &luid_, &adapterDesc, &vendor)) {
-        logf("output %s not found in DXGI", narrow(deviceName).c_str());
-        return false;
+        logf("output %s not found in DXGI; trying GDI fallback", narrow(deviceName).c_str());
+        return openGdi(deviceName);
     }
     device_ = createDeviceOnAdapter(luid_, &ctx_);
-    if (!device_) return false;
+    if (!device_) return openGdi(deviceName);
 
     ComPtr<IDXGIDevice> dxgiDev;
     device_.As(&dxgiDev);
@@ -274,14 +410,18 @@ bool DesktopCapture::open(const std::wstring& deviceName, bool shared) {
         }
         output.Reset();
     }
-    if (!output) return false;
+    if (!output) return openGdi(deviceName);
 
     ComPtr<IDXGIOutput1> output1;
-    if (FAILED(output.As(&output1))) return false;
+    if (FAILED(output.As(&output1))) return openGdi(deviceName);
     HRESULT hr = output1->DuplicateOutput(device_.Get(), &dup_);
     if (FAILED(hr)) {
-        // Happens during desktop switches and when the limit of duplications is reached.
+        // Happens during desktop switches, when the limit of duplications is reached, or on
+        // remote/indirect virtual displays (e.g. GameViewer returning E_UNEXPECTED 0x8000ffff).
         logf("DuplicateOutput failed: 0x%08lx", static_cast<unsigned long>(hr));
+        if (hr == E_UNEXPECTED || hr == DXGI_ERROR_UNSUPPORTED || hr == E_NOTIMPL) {
+            return openGdi(deviceName);
+        }
         return false;
     }
     DXGI_OUTDUPL_DESC dd;
@@ -442,6 +582,7 @@ void DesktopCapture::drawCursor() {
 
 CaptureResult DesktopCapture::acquire(int timeoutMs) {
     if (hub_) return acquireShared(timeoutMs);
+    if (gdiMode_) return acquireGdi(timeoutMs);
     if (frameHeld_) {
         dup_->ReleaseFrame();
         frameHeld_ = false;

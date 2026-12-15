@@ -349,7 +349,7 @@ bool Session::prepareOutput(std::wstring* device, bool* isVirtual, DisplayMode* 
         // a desktop to show.
         std::wstring realPrimary;
         for (const auto& o : listOutputs()) {
-            if (o.primary && !o.isVdd && findAdapterOfOutput(o.deviceName, nullptr, nullptr, nullptr)) {
+            if (o.primary && !o.isVdd && o.attached) {
                 realPrimary = o.deviceName;
                 break;
             }

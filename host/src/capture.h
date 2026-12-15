@@ -62,6 +62,9 @@ public:
 private:
     bool openShared(const std::wstring& deviceName);
     CaptureResult acquireShared(int timeoutMs);
+    bool openGdi(const std::wstring& deviceName);
+    CaptureResult acquireGdi(int timeoutMs);
+    void closeGdi();
     bool initCursorPipeline();
     void updateCursorShape(const DXGI_OUTDUPL_FRAME_INFO& info);
     void drawCursor();
@@ -95,6 +98,17 @@ private:
     int cursorW_ = 0, cursorH_ = 0;
     int cursorX_ = 0, cursorY_ = 0;
     bool cursorVisible_ = false;
+
+    // GDI BitBlt fallback for displays where DXGI DuplicateOutput is unsupported (e.g. remote/indirect drivers).
+    bool gdiMode_ = false;
+    std::wstring gdiDeviceName_;
+    int gdiX_ = 0, gdiY_ = 0;
+    HDC gdiMemDc_ = nullptr;
+    HBITMAP gdiBitmap_ = nullptr;
+    HGDIOBJ gdiOldBmp_ = nullptr;
+    void* gdiBits_ = nullptr;
+    uint64_t gdiLastTickMs_ = 0;
+    uint32_t gdiFrameCount_ = 0;
 };
 
 // Converts and scales on the encoder's device, with hardware video processing.
