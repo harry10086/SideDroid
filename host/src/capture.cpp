@@ -329,7 +329,9 @@ CaptureResult DesktopCapture::acquireGdi(int timeoutMs) {
 
     HDC screenDc = GetDC(nullptr);
     if (!screenDc) return CaptureResult::Lost;
-    const BOOL ok = BitBlt(gdiMemDc_, 0, 0, width_, height_, screenDc, gdiX_, gdiY_, SRCCOPY | CAPTUREBLT);
+    // Do not pass CAPTUREBLT: on Windows it hides and redraws the hardware cursor on every
+    // capture, causing visible cursor flicker. DWM compositing already includes layered windows.
+    const BOOL ok = BitBlt(gdiMemDc_, 0, 0, width_, height_, screenDc, gdiX_, gdiY_, SRCCOPY);
     ReleaseDC(nullptr, screenDc);
     if (!ok) return CaptureResult::Lost;
 
