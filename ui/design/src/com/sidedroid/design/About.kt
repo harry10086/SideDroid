@@ -16,8 +16,8 @@ object AppInfo {
     // scripts/verify_artifacts.ps1 checks this against the packaged version.
     const val VERSION = "0.1.4"
     const val AUTHOR = "Ryorin"
-    const val REPOSITORY_URL = "https://github.com/Ryorin1337/SideDroid"
-    const val REPOSITORY_LABEL = "github.com/Ryorin1337/SideDroid"
+    const val REPOSITORY_URL = "https://github.com/harry10086/SideDroid"
+    const val REPOSITORY_LABEL = "github.com/harry10086/SideDroid"
 }
 
 @Composable

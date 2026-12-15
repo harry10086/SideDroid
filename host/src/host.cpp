@@ -1384,6 +1384,7 @@ void Host::stop() {
     }
     if (ipc_) ipc_->stop();
     adb_.stop();
+    if (opts_.enableAdb) adb_.killServer();
     discovery_.stop();
     detachIfIdle(true);
 }

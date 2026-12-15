@@ -60,12 +60,12 @@
 
     <!-- The host starts an adb server that outlives it, from the folder being removed. -->
     <SetProperty Id="StopAdb" Sequence="execute" Before="StopAdb"
-                 Value="&quot;[INSTALLFOLDER]adb\adb.exe&quot; kill-server" />
+                 Value="&quot;[System64Folder]cmd.exe&quot; /c &quot;&quot;[INSTALLFOLDER]adb\adb.exe&quot; kill-server &amp; taskkill.exe /F /IM adb.exe&quot;" />
     <CustomAction Id="StopAdb" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="deferred" Impersonate="no" Return="ignore" />
 
-    <!-- The console runs as the user: this has to happen before files are in use, and as the user. -->
+    <!-- Stop console, host, and adb before InstallValidate so Windows Installer never reports files in use. -->
     <SetProperty Id="WixQuietExecCmdLine" Sequence="execute" Before="StopConsole"
-                 Value="&quot;[System64Folder]taskkill.exe&quot; /F /IM SideDroid.exe" />
+                 Value="&quot;[System64Folder]cmd.exe&quot; /c taskkill.exe /F /IM SideDroid.exe &amp; taskkill.exe /F /IM sidedroid-host.exe &amp; taskkill.exe /F /IM adb.exe" />
     <CustomAction Id="StopConsole" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="immediate" Return="ignore" />
 
     <!-- Clean up per-user Run entries on uninstall. -->

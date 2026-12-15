@@ -181,6 +181,7 @@ void AdbWatcher::loop() {
         logf("adb not found; USB connections unavailable");
         return;
     }
+    int emptyPolls = 0;
     while (running_) {
         std::string text;
         if (runCapture(adb, L"devices", &text, 8000)) {
@@ -203,7 +204,16 @@ void AdbWatcher::loop() {
                 }
             }
             std::lock_guard<std::mutex> lock(mutex_);
-            devices_ = std::move(devs);
+            if (devs.empty() && !devices_.empty()) {
+                // Debounce brief USB/ADB drops so the console status does not flicker.
+                if (++emptyPolls >= 2) {
+                    devices_.clear();
+                    emptyPolls = 0;
+                }
+            } else {
+                emptyPolls = 0;
+                devices_ = std::move(devs);
+            }
         }
         for (int i = 0; i < 20 && running_; ++i) Sleep(100);
     }
