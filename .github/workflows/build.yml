@@ -107,7 +107,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --console=plain --no-daemon
+          ./gradlew :app:assembleRelease --console=plain --no-daemon --stacktrace
 
       - name: Stage APKs
         run: |
