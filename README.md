@@ -6,7 +6,7 @@
 
 **一个开源的、简单的 SuperDisplay 替代品**
 
-把 Android 手机或平板变成 Windows 的第二块屏幕。
+可以通过 WiFi 或 USB 把 Android 手机或平板变成 Windows 的第二块屏幕。
 
 [下载](https://github.com/harry10086/SideDroid/releases/latest) · [MIT 许可证](LICENSE)
 
@@ -54,7 +54,7 @@
 **步骤：**
 1. 从 [Releases](https://github.com/harry10086/SideDroid/releases/latest) 下载电脑端和手机端的安装包，见下表。
 2. 在电脑上运行 MSI，打开控制台后点“安装驱动”，并确认 Windows 的提示。
-3. 在电脑端给手机安装 APK,也可以直接在手机上下载安装。
+3. 在电脑端通过 USB 给手机安装 APK,也可以直接在手机上下载安装。
 
 | 设备 | 文件 | 说明 |
 |---|---|---|
@@ -86,7 +86,7 @@ MSI 会安装系统服务 `SideDroidService`，它只负责在连接和断开时
 以下情况仍未充分验证：
 
 - AMD 显卡上的丢包、限速和 H.264，以及其他型号的 AMD 显卡
-- 真实 Wi-Fi 环境下的长时间使用，以及多台设备共用 Wi-Fi
+- 真实 Wi-Fi 环境下多台设备共用 Wi-Fi
 - Android 8 到 10 的设备
 
 遇到问题欢迎提 [Issue](https://github.com/harry10086/SideDroid/issues)，并附上 `%LOCALAPPDATA%\SideDroid\host.log` 和 `adb logcat -s SideDroid` 的输出。卡顿或反复降档的排查方法见 [延迟诊断](docs/troubleshooting.md)。
